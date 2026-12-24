@@ -1,0 +1,32 @@
+[README.md](https://github.com/user-attachments/files/36801329/README.md)
+# Weather
+
+A one-page weather site that paints the sky for every hour of the next two weeks. It opens on Cape Town and works for any place in the world.
+
+## What it shows
+
+- The day's sky from midnight to midnight, with temperature, rain, wind, gusts and UV for each hour
+- A 14-day forecast
+- The best hours of the week for a braai, washing, a run, the beach, painting outside, pouring concrete, flying a kite or stargazing
+- A map with wind, rain, temperature and cloud for the next 48 hours, plus recent rain radar
+- Waves, tides, air quality, sun times and moon phase
+- How closely three forecast models agree, and how today compares with the past ten years
+
+## Running it
+
+Everything is in `index.html`. There is nothing to install and no API key.
+
+To publish it with GitHub Pages, go to Settings, then Pages, choose "Deploy from a branch", pick `main` and `/ (root)`, and save.
+
+## Changing it
+
+- Opening town: edit the `HOME` line near the top of the script in `index.html`
+- Activity limits: edit the numbers in the "WHEN TO DO IT" part of the script
+
+## Credits
+
+- Forecast, sea, air and past weather: [Open-Meteo](https://open-meteo.com/)
+- Weather radar: [RainViewer](https://www.rainviewer.com/)
+- Map: [OpenStreetMap](https://www.openstreetmap.org/copyright) and [CARTO](https://carto.com/attributions), shown with [Leaflet](https://leafletjs.com/)
+
+The forecast and radar services are free for non-commercial use. Heads-ups on the page are worked out from the forecast and are not official weather warnings.
