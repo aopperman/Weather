@@ -6,6 +6,7 @@ A one-page weather site that paints the sky for every hour of the next two weeks
 
 - Your chosen areas side by side, for any day this week
 - The day's sky from midnight to midnight, with temperature, rain, wind, gusts and UV for each hour
+- Surfing and kitesurfing conditions at Strand Beach for the next seven days
 - A 14-day forecast
 - The best hours of the week for a braai, washing, a run, the beach, painting outside, pouring concrete, flying a kite or stargazing
 - A map with wind, rain, temperature and cloud for the next 48 hours, plus recent rain radar
@@ -22,6 +23,7 @@ To publish it with GitHub Pages, go to Settings, then Pages, choose "Deploy from
 
 - Areas: add or remove them on the page (kept in that browser), or edit the `AREAS` list in `index.html` to change what every new visitor sees
 - Opening town: edit the `HOME` line near the top of the script in `index.html`
+- Surf and kite: edit the `BEACH` settings in `index.html` to change the beach or the swell and wind limits
 - Activity limits: edit the numbers in the "WHEN TO DO IT" part of the script
 
 ## Credits

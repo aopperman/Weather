@@ -110,6 +110,13 @@ section.block{padding-top:56px}
 .areas .del:hover{color:var(--ink)}
 .basemap{filter:grayscale(.75) contrast(.95)}
 [data-theme="dark"] .basemap{filter:grayscale(1) invert(1) contrast(.85) brightness(.9)}
+/* ---------- Surf and kite ---------- */
+.sports{display:grid;grid-template-columns:1fr 1fr;gap:20px 48px;margin-top:18px}
+.sports h3 b{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:5px;font-weight:600;font-size:.95rem;background:var(--grid)}
+.sports h3 b.ok{background:var(--good);color:#fff} .sports h3 b.maybe{background:var(--goodsoft)}
+[data-theme="dark"] .sports h3 b.ok{color:#0A1824}
+.sports p{margin-top:6px;text-wrap:pretty;max-width:52ch}
+.facts.beachfacts{grid-template-columns:repeat(4,1fr);margin:20px 0 8px}
 /* ---------- Planner ---------- */
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .best{font-size:1.2rem;margin-bottom:4px;text-wrap:pretty}
@@ -149,7 +156,9 @@ footer a{color:inherit}
   .day>:nth-child(1){grid-area:d}.day>:nth-child(2){grid-area:s}.day>:nth-child(3){grid-area:t;font-size:.9rem;line-height:1.25}
   .day>:nth-child(4){grid-area:r}.day>:nth-child(5){grid-area:p}.day>:nth-child(6){grid-area:w}
 }
+@media (max-width:900px){.facts.beachfacts{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){
+  .sports{grid-template-columns:1fr}
   .wrap{padding-inline:16px}
   .facts{gap:0 18px}.facts div{font-size:.95rem}
   .plan{gap:1px;grid-template-columns:38px repeat(24,minmax(0,1fr))}
@@ -222,6 +231,19 @@ footer a{color:inherit}
       <ul class="days areas" id="areas"></ul>
       <p class="soft" id="areamsg" role="status"></p>
       <div class="tools"><button class="ctl" id="addarea">Add an area</button></div>
+    </section>
+
+    <section class="block" id="beachsec">
+      <h2 id="bname"></h2>
+      <p class="lead" id="blead"></p>
+      <div class="sports" id="sports"></div>
+      <dl class="facts beachfacts" id="bfacts"></dl>
+      <div class="acts" id="bacts" role="group" aria-label="Sport to show"></div>
+      <p class="soft" id="bneeds"></p>
+      <div class="plan" id="bplan"></div>
+      <div class="legend"><span><i style="background:var(--good)"></i>Good</span><span><i style="background:var(--goodsoft)"></i>Nearly, one thing is off</span><span><i style="background:var(--grid)"></i>Not suited or dark</span></div>
+      <p class="why" id="bwhy" aria-live="polite"></p>
+      <p class="soft" id="bnote"></p>
     </section>
 
     <section class="block">
@@ -658,6 +680,12 @@ const ACTS = {
   'Fly a kite': { needs:'Daylight and a steady 18 to 38 km/h wind.', hrs:[7,19], f:(o,d,h) => [[light(o) > 3,'too dark'], between(d.wind[h],18,38,'not enough wind','too much wind'), [dryFor(o,1),'rain about']] },
   'See the stars': { needs:'Fully dark, clear sky and a moon less than two-thirds lit.', hrs:[0,23], f:(o,d,h) => [[light(o) < -12,'not dark', true], [d.cloud[h] <= 25,'too cloudy'], [(1-Math.cos(moonAngle(o.t-data.utc_offset_seconds*1000)*rad))/2 < .66,'bright moon']] }
 };
+function planGrid(out, first){
+  let g = '<span></span>'; for(let h = 0; h < 24; h++) g += `<span class="h">${h%6 === 0 ? String(h).padStart(2,'0') : ''}</span>`;
+  for(let i = 0; i < 7; i++){ const b = first+i*DAY; g += `<span class="h">${i ? fmt(b,{weekday:'short'}) : 'Today'}</span>`;
+    for(let h = 0; h < 24; h++){ const r = out.get(b+h*HOUR); g += r ? `<button tabindex="-1" class="c ${r[0]}" data-t="${b+h*HOUR}" aria-label="${fmt(b,{weekday:'long'})} ${h}:00, ${r[1]}"></button>` : '<span class="c past"></span>'; } }
+  return g;
+}
 let act = store.get('act','Braai'); if(!ACTS[act]) act = 'Braai';
 function drawPlan(){
   $('acts').innerHTML = Object.keys(ACTS).map(a => `<button class="ctl" aria-pressed="${a === act}">${a}</button>`).join('');
@@ -674,13 +702,70 @@ function drawPlan(){
   const word = x => `${fmt(x.a,{weekday:'long'}) === fmt(nowLocal(),{weekday:'long'}) ? 'today' : iso(x.a) === iso(nowLocal()+DAY) ? 'tomorrow' : fmt(x.a,{weekday:'long'})} ${hm(x.a)} to ${hm(x.b)}`;
   const s = top.map(word).join(', then ');
   $('best').textContent = s ? s[0].toUpperCase()+s.slice(1)+'.' : 'No hour this week ticks every box. The paler hours come closest.';
-  let g = '<span></span>'; for(let h = 0; h < 24; h++) g += `<span class="h">${h%6 === 0 ? String(h).padStart(2,'0') : ''}</span>`;
-  for(let i = 0; i < 7; i++){ const b = first+i*DAY; g += `<span class="h">${i ? fmt(b,{weekday:'short'}) : 'Today'}</span>`;
-    for(let h = 0; h < 24; h++){ const r = out.get(b+h*HOUR); g += r ? `<button tabindex="-1" class="c ${r[0]}" data-t="${b+h*HOUR}" aria-label="${fmt(b,{weekday:'long'})} ${h}:00, ${r[1]}"></button>` : '<span class="c past"></span>'; } }
-  $('plan').innerHTML = g; $('why').textContent = '';
+  $('plan').innerHTML = planGrid(out, first); $('why').textContent = '';
   const tell = e => { const t = +e.target.dataset?.t; if(!t) return; const r = out.get(t), d = data.days.find(d => d.date === iso(t)), h = new Date(t).getUTCHours();
     $('why').textContent = `${fmt(t,{weekday:'long',hour:'2-digit',minute:'2-digit'})}: ${r[1]}. ${T(d.temp[h])}, wind ${W(d.wind[h])}, ${d.prob[h] ?? 0}% chance of rain.`; };
   $('plan').onpointerover = tell; $('plan').onclick = tell;
+}
+
+/* =====================================================================
+   SURF AND KITE AT ONE BEACH
+   Wind here is the hourly average in km/h (22 km/h is 12 knots), swell in
+   metres and seconds. Directions are where wind and swell come FROM.
+   The numbers are starting points: change them to suit your own level.
+   ===================================================================== */
+const BEACH = {
+  name:'Strand Beach', lat:-34.118, lon:18.815,          /* a point on the water, just off the beach */
+  offshore:[325,120],                                    /* wind blowing from land out to sea */
+  surf:{ swell:[.6,2.5], period:8, from:[165,255], light:12, offshoreMax:28 },
+  kite:{ wind:[22,50], gust:65 }
+};
+const within = (d,[a,b]) => a <= b ? d >= a && d <= b : d >= a || d <= b;
+const KN = k => `${Math.round(k/1.852)} knots`;
+const SPORTS = {
+  Surfing:{ needs:() => `Good means swell of ${H(BEACH.surf.swell[0])} to ${H(BEACH.surf.swell[1])} from the south to south-west, at least ${BEACH.surf.period} seconds apart, with light wind or an easterly blowing offshore.`,
+    test:o => { const q = BEACH.surf, off = within(o.wdir,BEACH.offshore); return [
+      [o.swell >= q.swell[0], 'swell too small'], [o.swell <= q.swell[1], 'swell too big'], [o.per >= q.period, 'waves too close together'], [within(o.sdir,q.from), 'swell from the wrong side'],
+      [o.wind <= q.light || (off && o.wind <= q.offshoreMax), off ? 'offshore wind too strong' : 'wind makes it choppy', o.wind > 40], [!o.storm, 'thunderstorms', true]]; } },
+  Kitesurfing:{ needs:() => `Good means a steady ${Math.round(BEACH.kite.wind[0]/1.852)} to ${KN(BEACH.kite.wind[1])} from the south-east round through south to north-west. Wind off the land never counts as good, because it blows you out to sea.`,
+    test:o => { const q = BEACH.kite; return [
+      [!within(o.wdir,BEACH.offshore), 'offshore wind', true], [o.wind >= q.wind[0], 'not enough wind'], [o.wind <= q.wind[1], 'too much wind', true], [o.gust <= q.gust, 'gusts too strong', true], [!o.storm, 'thunderstorms', true]]; } }
+};
+let beach = null, sport = store.get('sport','Surfing'), beachRun = 0; if(!SPORTS[sport]) sport = 'Surfing';
+async function loadBeach(){
+  if(beach && Date.now()-beach.got < 30*6e4) return; const me = ++beachRun, q = `latitude=${BEACH.lat}&longitude=${BEACH.lon}&timezone=auto&forecast_days=7`;
+  try{
+    const [m,w] = await Promise.all([getJSON(`https://marine-api.open-meteo.com/v1/marine?${q}&current=sea_surface_temperature&hourly=wave_height,swell_wave_height,swell_wave_direction,swell_wave_period,sea_level_height_msl`),
+      getJSON(`https://api.open-meteo.com/v1/forecast?${q}&cell_selection=sea&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code`)]);
+    if(me !== beachRun) return; const mi = new Map(m.hourly.time.map((t,i) => [t,i])), off = w.utc_offset_seconds*1000;
+    const hours = w.hourly.time.map((t,i) => { const k = mi.get(t), g = n => m.hourly[n][k]; return {t:L(t), wind:w.hourly.wind_speed_10m[i], wdir:w.hourly.wind_direction_10m[i], gust:w.hourly.wind_gusts_10m[i], storm:w.hourly.weather_code[i] >= 95, wave:g('wave_height'), swell:g('swell_wave_height'), sdir:g('swell_wave_direction'), per:g('swell_wave_period'), sea:g('sea_level_height_msl')}; }).filter(o => o.swell != null && o.wind != null);
+    if(!hours.length) throw new Error('empty'); beach = {got:Date.now(), off, hours, temp:m.current.sea_surface_temperature};
+  }catch{ if(!beach && me === beachRun) $('bnote').textContent = 'Beach conditions could not be reached. They will be tried again in a few minutes.'; return; }
+  drawBeach();
+}
+/* refresh on the hour without wiping what someone is reading */
+let beachHour = 0; const drawBeachIfIdle = () => { const h = Math.floor(Date.now()/HOUR); if(h !== beachHour && !$('bplan').matches(':hover')) drawBeach(); };
+function drawBeach(){
+  beachHour = Math.floor(Date.now()/HOUR);
+  $('bname').textContent = `${BEACH.name}: surf and kite`; $('blead').textContent = 'Swell, wind and tide for the bay just off the beach, over the next seven days.';
+  $('bacts').innerHTML = Object.keys(SPORTS).map(k => `<button class="ctl" aria-pressed="${k === sport}">${k}</button>`).join('');
+  [...$('bacts').children].forEach((b,i) => b.onclick = () => { sport = b.textContent; store.set('sport',sport); drawBeach(); $('bacts').children[i].focus(); });
+  $('bneeds').textContent = SPORTS[sport].needs(); if(!beach) return;
+  const now = Date.now()+beach.off, first = L(iso(now)), hrs = beach.hours.filter(o => o.t >= Math.floor(now/HOUR)*HOUR), c = hrs[0]; if(!c) return;
+  const res = {}, judge = (k,o) => { if(sunElev(o.t-beach.off+HOUR/2,BEACH.lat,BEACH.lon) < 0) return ['no','dark']; const bad = SPORTS[k].test(o).filter(x => !x[0]); return !bad.length ? ['ok','good'] : bad.length === 1 && !bad[0][2] ? ['maybe',bad[0][1]] : ['no',bad.map(x => x[1]).join(', ')]; };
+  const say = x => { const n = Math.round((L(iso(x.a))-first)/DAY); return `${n === 0 ? 'today' : n === 1 ? 'tomorrow' : fmt(x.a,{weekday:'long'})} ${hm(x.a)} to ${hm(x.b)}`; };
+  $('sports').innerHTML = Object.keys(SPORTS).map(k => {
+    const m = res[k] = new Map(hrs.map(o => [o.t,judge(k,o)])), wins = []; let w = null;
+    for(const [t,[v]] of m) if(v === 'ok'){ if(w && t === w.b) w.b += HOUR; else wins.push(w = {a:t,b:t+HOUR}); }
+    const top = wins.filter(x => x.b-x.a >= 2*HOUR).slice(0,3), use = top.length ? top : wins.slice(0,3), n = m.get(c.t), txt = use.map(say).join(', then ');
+    return `<div><h3>${k}<b class="${n[0]}">${n[0] === 'ok' ? 'Good now' : n[0] === 'maybe' ? 'Nearly' : 'Not now'}</b></h3><p>${n[0] === 'ok' ? '' : `Right now: ${n[1]}. `}${txt ? `Best times: ${txt}.` : 'No hour in the next seven days ticks every box.'}</p></div>`; }).join('');
+  const turn = []; const all = beach.hours; for(let i = 1; i < all.length-1; i++){ const a = all[i-1].sea, b = all[i].sea, q = all[i+1].sea; if([a,b,q].some(v => v == null)) continue; if((b >= a && b > q) || (b <= a && b < q)){ const den = a-2*b+q; turn.push({t:all[i].t+(den ? .5*(a-q)/den : 0)*HOUR, hi:b > q}); } }
+  const nx = turn.find(x => x.t > now), side = within(c.wdir,BEACH.offshore) ? 'offshore' : within(c.wdir,[180,270]) ? 'onshore' : 'along the beach';
+  $('bfacts').innerHTML = dl([['Swell',`${H(c.swell)} ${dir(c.sdir)}`],['Wave gap',`${Math.round(c.per)} s`],['Wind',`${arrow(c.wdir)}${dir(c.wdir)} ${KN(c.wind)}`],['Gusts',KN(c.gust)],['Wind blows',side],['Water',T(beach.temp)],nx && ['Tide',nx.hi ? 'Coming in' : 'Going out'],nx && [nx.hi ? 'High tide' : 'Low tide',hm(nx.t)]]);
+  const out = res[sport]; $('bplan').innerHTML = planGrid(out,first); $('bwhy').textContent = '';
+  const by = new Map(hrs.map(o => [o.t,o])), tell = e => { const t = +e.target.dataset?.t, o = by.get(t); if(o) $('bwhy').textContent = `${fmt(t,{weekday:'long',hour:'2-digit',minute:'2-digit'})}: ${out.get(t)[1]}. Swell ${H(o.swell)} ${dir(o.sdir)} every ${Math.round(o.per)} s, wind ${dir(o.wdir)} ${KN(o.wind)}, gusts ${Math.round(o.gust/1.852)}.`; };
+  $('bplan').onpointerover = tell; $('bplan').onclick = tell;
+  $('bnote').textContent = 'Surf here is usually best on a rising tide, near high. These are computer forecasts for the bay, not readings from the beach, and waves can be smaller at the shore. Look at the water, the flags and the lifeguards before you go in.';
 }
 
 /* ---------- Sun, moon, sea, air ---------- */
@@ -927,18 +1012,18 @@ $('locate').onclick = () => {
   q.onblur = () => { close(); adding = false; q.placeholder = 'Find a town, suburb or city'; };
 }
 $('tu').value = U.t; $('wu').value = U.w;
-$('tu').onchange = e => { U.t = e.target.value; store.set('tu',U.t); drawAll(); drawPlaces(); drawScale(); };
-$('wu').onchange = e => { U.w = e.target.value; store.set('wu',U.w); drawAll(); drawPlaces(); drawScale(); };
+$('tu').onchange = e => { U.t = e.target.value; store.set('tu',U.t); drawAll(); drawPlaces(); drawBeach(); drawScale(); };
+$('wu').onchange = e => { U.w = e.target.value; store.set('wu',U.w); drawAll(); drawPlaces(); drawBeach(); drawScale(); };
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
 function theme(first){ const v = $('theme').value, dk = v === 'dark' || (v === 'auto' && darkQ.matches); document.documentElement.dataset.theme = dk ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dk ? '#101C27' : '#EDF2F4'; if(map) drawField(); }
 $('theme').value = store.get('theme','auto'); $('theme').onchange = () => { store.set('theme',$('theme').value); theme(); }; darkQ.addEventListener('change',theme); theme();
 
 /* ---------- Keep it current ---------- */
 let lastW = innerWidth, rz; addEventListener('resize', () => { if(innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { drawAreas(); if(data){ drawDays(); drawDay(); drawSea(); drawSure(); drawNorm(); } },150); });
-setInterval(() => { if(document.hidden) return; loadAreas(); if(!data) return; if(Date.now()-data.got > 15*6e4) return load(place,true); if(following){ if(day !== today()) return load(place); hour = (nowLocal()-L(day))/HOUR; scrub(); } }, 60000);
+setInterval(() => { if(document.hidden) return; loadAreas(); loadBeach(); if(beach) drawBeachIfIdle(); if(!data) return; if(Date.now()-data.got > 15*6e4) return load(place,true); if(following){ if(day !== today()) return load(place); hour = (nowLocal()-L(day))/HOUR; scrub(); } }, 60000);
 document.addEventListener('visibilitychange', () => { if(document.hidden) return stopParts(); if(data && Date.now()-data.got > 15*6e4) load(place,true); if(map && mapSeen && layer === 'wind') drawField(); });
 addEventListener('hashchange', () => { const p = fromHash(); if(p && !same(p,place)) load(p); });
-load(fromHash() || store.get('last') || HOME); loadAreas();
+load(fromHash() || store.get('last') || HOME); loadAreas(); drawBeach(); loadBeach();
 </script>
 </body>
 </html>
