@@ -54,7 +54,7 @@ button{cursor:pointer}
 .places button{background:none;border:0;padding:6px 0;min-height:36px}
 .places .go{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px}
 .places .go:hover,.places .go[aria-current="true"]{text-decoration-color:var(--ink);text-decoration-thickness:2px}
-.places .del{color:var(--soft);padding-inline:8px}
+.places .go b{font-weight:600;margin-left:6px;display:inline-block}
 /* ---------- Now ---------- */
 .now{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,430px);gap:20px 48px;padding-block:18px 26px;align-items:end}
 .now h1{font-size:1.25rem;font-weight:600;line-height:1.3}
@@ -104,6 +104,12 @@ section.block{padding-top:56px}
 .track i{position:absolute;top:0;bottom:0;background:var(--heat);border-radius:3px}
 .d-rain,.d-wind{font-size:.94rem}
 .arrow{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:5px;fill:currentColor}
+.areas li{display:grid;grid-template-columns:minmax(0,1fr) 40px;border-bottom:1px solid var(--line)}
+.areas .day{border-bottom:0}
+.areas .del{background:none;border:0;color:var(--soft);font-size:1.2rem}
+.areas .del:hover{color:var(--ink)}
+.basemap{filter:grayscale(.75) contrast(.95)}
+[data-theme="dark"] .basemap{filter:grayscale(1) invert(1) contrast(.85) brightness(.9)}
 /* ---------- Planner ---------- */
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .best{font-size:1.2rem;margin-bottom:4px;text-wrap:pretty}
@@ -163,7 +169,7 @@ footer a{color:inherit}
       <ul class="hits" id="hits" role="listbox" hidden></ul>
     </div>
     <button class="ctl" id="locate">Use my location</button>
-    <button class="ctl" id="save" aria-pressed="false">Save place</button>
+    <button class="ctl" id="save" aria-pressed="false">Add to areas</button>
     <button class="ctl" id="share">Copy link</button>
     <label class="sr" for="tu">Temperature unit</label>
     <select class="ctl" id="tu"><option value="c">°C</option><option value="f">°F</option></select>
@@ -172,7 +178,7 @@ footer a{color:inherit}
     <label class="sr" for="theme">Theme</label>
     <select class="ctl" id="theme"><option value="auto">Auto theme</option><option value="light">Light</option><option value="dark">Dark</option></select>
   </div>
-  <nav aria-label="Saved places"><ul class="places" id="places"></ul></nav>
+  <nav aria-label="Your areas"><ul class="places" id="places"></ul></nav>
   <div id="msg" role="status" aria-live="polite"></div>
 </header>
 
@@ -208,6 +214,15 @@ footer a{color:inherit}
       <button class="ctl" id="tbl" aria-expanded="false" aria-controls="tablebox">Show hours as a table</button>
     </div>
     <div class="tablebox" id="tablebox" tabindex="0" hidden></div>
+
+    <section class="block" id="areasec">
+      <h2>Your areas</h2>
+      <p class="lead">The same day in each place. Pick an area to open its full forecast.</p>
+      <div class="acts" id="aday" role="group" aria-label="Day to compare"></div>
+      <ul class="days areas" id="areas"></ul>
+      <p class="soft" id="areamsg" role="status"></p>
+      <div class="tools"><button class="ctl" id="addarea">Add an area</button></div>
+    </section>
 
     <section class="block">
       <h2>Next 14 days</h2>
@@ -265,6 +280,13 @@ footer a{color:inherit}
    SETTINGS: change the place the page opens on here
    ===================================================================== */
 const HOME = { name: 'Cape Town', area: 'Western Cape, South Africa', lat: -33.9258, lon: 18.4232 };
+/* The areas a new visitor sees. Areas you add or remove on the page are kept in that browser. */
+const AREAS = [
+  HOME,
+  { name: 'Somerset West', area: 'Western Cape, South Africa', lat: -34.0840, lon: 18.8211 },
+  { name: 'Malmesbury',    area: 'Western Cape, South Africa', lat: -33.4608, lon: 18.7271 },
+  { name: 'Hermanus',      area: 'Western Cape, South Africa', lat: -34.4187, lon: 19.2345 }
+];
 
 /* ---------- Small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -334,7 +356,7 @@ function nextMoon(ms, target){
 
 /* ---------- State ---------- */
 let place = HOME, data = null, day = null, hour = 12, following = true, run = 0;
-let saved = store.get('places', []);
+let saved = store.get('places', null) ?? AREAS.map(a => ({...a}));
 const nowLocal = () => Date.now() + (data ? data.utc_offset_seconds*1000 : 0);
 const today = () => iso(nowLocal());
 
@@ -365,16 +387,16 @@ const fbm = (x,y) => noise(x,y)*.52 + noise(x*2.1+7,y*2.1+3)*.27 + noise(x*4.3+1
 const smooth = (a,b,x) => { const t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
 const at = (arr, h) => { const i = clamp(Math.floor(h),0,arr.length-1), j = Math.min(i+1,arr.length-1); return lerp(arr[i] ?? 0, arr[j] ?? 0, clamp(h-i,0,1)); };
 
-function paintSky(cv, d, scale){
+function paintSky(cv, d, scale, at_ = {lat:place.lat, lon:place.lon, off:data.utc_offset_seconds}){
   const box = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio||1, 2);
   if(!box.width) return;
   const w = cv.width = Math.round(box.width*dpr), h = cv.height = Math.round(box.height*dpr), ctx = cv.getContext('2d');
   const sw = Math.max(60, Math.min(560, Math.round(box.width/scale))), sh = Math.max(20, Math.round(sw*box.height/box.width));
   const off = document.createElement('canvas'); off.width = sw; off.height = sh;
   const o = off.getContext('2d'), img = o.createImageData(sw,sh), px = img.data;
-  const t0 = L(d.date) - data.utc_offset_seconds*1000, seed = L(d.date)/DAY % 997, k = 3.2/sh;
+  const t0 = L(d.date) - at_.off*1000, seed = L(d.date)/DAY % 997, k = 3.2/sh;
   for(let x = 0; x < sw; x++){
-    const hr = x/sw*24, e = sunElev(t0 + hr*HOUR, place.lat, place.lon), [zen,hor] = skyTone(e);
+    const hr = x/sw*24, e = sunElev(t0 + hr*HOUR, at_.lat, at_.lon), [zen,hor] = skyTone(e);
     const c = at(d.cloud,hr)/100, p = at(d.rain,hr), wet = clamp(p/3,0,1), fog = [45,48].includes(d.code[Math.floor(hr)]) ? .75 : 0;
     const lit = smooth(-8,12,e), warm = smooth(-7,-1,e)*(1-smooth(3,13,e));
     let cl = mix([30,40,58],[232,238,243],lit); cl = mix(cl,[236,160,132],warm*.6); cl = mix(cl,[92,106,122].map(v=>v*lerp(.35,1,lit)),wet*.75+smooth(.75,1,c)*.15);
@@ -395,7 +417,7 @@ function paintSky(cv, d, scale){
   /* stars, only where it is dark and open */
   const stars = Math.round(box.width*box.height/900);
   for(let i = 0; i < stars; i++){
-    const sx = hash(i,seed|0), sy = hash(i+999,seed|0), hr = sx*24, e = sunElev(t0+hr*HOUR,place.lat,place.lon), open = 1 - at(d.cloud,hr)/80;
+    const sx = hash(i,seed|0), sy = hash(i+999,seed|0), hr = sx*24, e = sunElev(t0+hr*HOUR,at_.lat,at_.lon), open = 1 - at(d.cloud,hr)/80;
     if(e > -7 || open <= 0) continue;
     ctx.fillStyle = `rgba(255,250,235,${(open*smooth(7,16,-e)*lerp(.25,.95,hash(i,7))).toFixed(2)})`;
     const r = lerp(.4,1.25,hash(i,3)**3)*dpr; ctx.beginPath(); ctx.arc(sx*w, sy*h*.92, r, 0, 7); ctx.fill();
@@ -471,6 +493,7 @@ function loadExtras(p, me){
   loadNormal(p).then(ok(v => { extras.norm = v; drawNorm(); })).catch(no);
 }
 let extras = {};
+const areaData = new Map();
 /* Ten small requests, two at a time, kept on this device for a week */
 async function loadNormal(p){
   const t = L(today()), key = `norm:${p.lat.toFixed(2)},${p.lon.toFixed(2)}`, c = store.get('norm', {});
@@ -570,7 +593,7 @@ function drawDay(){
   const u = Math.max(...d.uv);
   $('l-uv').textContent = `UV index, peaks at ${Math.round(u)} (${uvWord(u)})`;
   set('s-uv',54, d.uv.map((v,h) => col(h,v,12,54,'var(--uv)')).join('') + base(54));
-  for(const b of document.querySelectorAll('.day')) b.setAttribute('aria-pressed', b.dataset.d === day);
+  for(const b of document.querySelectorAll('#days .day')) b.setAttribute('aria-pressed', b.dataset.d === day);
   if(!$('tablebox').hidden) drawTable();
   scrub();
 }
@@ -611,7 +634,7 @@ function drawTable(){ const d = cur(); $('tablebox').innerHTML = `<table><thead>
 function drawDays(){
   const ds = data.days.filter(d => d.date >= today()), lo = Math.min(...ds.map(d => d.lo)), hi = Math.max(...ds.map(d => d.hi)), sp = hi-lo || 1;
   $('days').innerHTML = ds.map(d => `<button class="day" data-d="${d.date}" aria-pressed="${d.date === day}"><b>${dayName(d.date)}</b><canvas aria-hidden="true"></canvas><span>${sky(d.mainCode)}</span><span class="range"><span>${T(d.lo)}</span><span class="track"><i style="left:${(d.lo-lo)/sp*100}%;right:${(hi-d.hi)/sp*100}%"></i></span><span>${T(d.hi)}</span></span><span class="d-rain">${d.rainSum >= .1 ? `${R(d.rainSum)}<span class="soft">, ${d.probMax ?? '–'}%</span>` : '<span class="soft">Dry</span>'}</span><span class="d-wind">${arrow(d.wdirMain)}${dir(d.wdirMain)} ${W(d.windMax)}</span></button>`).join('');
-  document.querySelectorAll('.day').forEach((b,i) => { paintSky(b.querySelector('canvas'), ds[i], 2);
+  document.querySelectorAll('#days .day').forEach((b,i) => { paintSky(b.querySelector('canvas'), ds[i], 2);
     b.onclick = () => { const t = ds[i].date === today(); following = t; pick2(ds[i].date, t); }; });
 }
 function pick2(date, live){ day = date; following = live; hour = live ? (nowLocal()-L(date))/HOUR : 12; drawDay(); document.querySelector('.skyhead').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'}); }
@@ -718,8 +741,8 @@ function drawSure(){
 }
 function drawNorm(){
   const a = extras.norm, d = data && data.days.find(d => d.date === today()); if(!a || a.length < 60 || !d) return; $('normbox').hidden = false;
-  const s = [...a].sort((x,y) => x-y), med = s[s.length>>1], pc = Math.round(s.filter(v => v < d.hi).length/s.length*100), df = d.hi-med;
-  $('normsay').textContent = `Today's high of ${T(d.hi)} is ${dT(df) < 1 ? 'about typical' : `${dT(df)}° ${df > 0 ? 'above' : 'below'} the usual ${T(med)}`} for this time of year. ${df >= 0 ? `It is warmer than ${pc}%` : `It is cooler than ${100-pc}%`} of these days over the past ten years.`;
+  const s = [...a].sort((x,y) => x-y), med = s[s.length>>1], pc = Math.round(s.filter(v => v < d.hi).length/s.length*100), df = d.hi-med, gap = Math.abs(Math.round(tv(d.hi))-Math.round(tv(med)));
+  $('normsay').textContent = `Today's high of ${T(d.hi)} is ${gap < 1 ? 'about typical' : `${gap}° ${df > 0 ? 'above' : 'below'} the usual ${T(med)}`} for this time of year. ${df >= 0 ? `It is warmer than ${pc}%` : `It is cooler than ${100-pc}%`} of these days over the past ten years.`;
   const st = U.t === 'f' ? 5/9*2 : 1, lo = Math.floor(Math.min(s[0],d.hi)/st), hi = Math.floor(Math.max(s.at(-1),d.hi)/st), n = hi-lo+1, b = Array(n).fill(0); s.forEach(v => b[Math.floor(v/st)-lo]++);
   const w = $('norm').clientWidth || 400, bw = w/n, mx = Math.max(...b), me = Math.floor(d.hi/st)-lo;
   let g = b.map((c,i) => { const h = c/mx*122; return c ? `<rect x="${i*bw+1}" width="${Math.max(1,bw-2)}" y="${172-h}" height="${h}" rx="${Math.min(3,bw/4)}" fill="var(--soft)" opacity="${i === me ? 1 : .45}"><title>${T((i+lo)*st)}: ${c} days</title></rect>` : ''; }).join('');
@@ -758,10 +781,12 @@ async function startMap(){
     const el = document.createElement('div'); el.innerHTML = `${s ? `<p>${T(s.temp)}, ${s.rain >= .1 ? `rain ${R(s.rain)}` : 'dry'}<br>Wind ${dir(s.dir)} ${W(s.wind)}</p>` : ''}<button class="ctl">Open this forecast</button>`;
     el.querySelector('button').onclick = () => { map.closePopup(); load({name:`${Math.abs(p.lat).toFixed(2)}°${p.lat<0?'S':'N'} ${Math.abs(p.lng).toFixed(2)}°${p.lng<0?'W':'E'}`, area:'', lat:p.lat, lon:p.lng}); scrollTo({top:0,behavior:calm.matches?'auto':'smooth'}); };
     G.popup().setLatLng(e.latlng).setContent(el).openOn(map); });
-  setLayer(layer); getField();
+  drawPins(); setLayer(layer); getField();
 }
-function mapBase(){ if(!map) return; if(base) base.remove(); const dk = document.documentElement.dataset.theme === 'dark';
-  base = window.L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dk ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {subdomains:'abcd', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>, radar <a href="https://www.rainviewer.com/">RainViewer</a>'}).addTo(map); }
+function mapBase(){ if(!map) return; if(base) base.remove(); 
+  base = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, className:'basemap', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, radar <a href="https://www.rainviewer.com/">RainViewer</a>'}).addTo(map); }
+let pins = null;
+function drawPins(){ if(!map || !pin) return; if(pins) pins.remove(); pins = window.L.layerGroup(saved.filter(p => !same(p,place)).map(p => window.L.circleMarker([p.lat,p.lon],{radius:6,color:'#0A1824',weight:2,fillColor:'#fff',fillOpacity:1,bubblingMouseEvents:false}).bindTooltip(esc(p.name)).on('click',() => load(p)))).addTo(map); pin.bringToFront(); }
 function mapPlace(){ pin.setLatLng([place.lat,place.lon]); map.closePopup(); map.setView([place.lat,place.lon], Math.max(map.getZoom(),7), {animate:false}); }
 /* An 8 by 6 grid of real forecasts across the visible area */
 async function getField(){
@@ -849,11 +874,37 @@ const same = (a,b) => Math.abs(a.lat-b.lat) < .005 && Math.abs(a.lon-b.lon) < .0
 const hashFor = p => '#' + new URLSearchParams({lat:p.lat.toFixed(4), lon:p.lon.toFixed(4), name:p.name, ...(p.area ? {area:p.area} : {})});
 function fromHash(){ const q = new URLSearchParams(location.hash.slice(1)), lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon')); return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? {name:(q.get('name')||'Shared place').slice(0,80), area:(q.get('area')||'').slice(0,120), lat, lon} : null; }
 function drawPlaces(){
-  const is = saved.some(p => same(p,place)); $('save').setAttribute('aria-pressed',is); $('save').textContent = is ? 'Saved' : 'Save place';
-  $('places').innerHTML = saved.map((p,i) => `<li><button class="go" data-i="${i}" aria-current="${same(p,place)}">${esc(p.name)}</button><button class="del" data-x="${i}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
+  const is = saved.some(p => same(p,place)); $('save').setAttribute('aria-pressed',is); $('save').textContent = is ? 'In your areas' : 'Add to areas';
+  $('places').innerHTML = saved.map((p,i) => { const f = areaData.get(ll(p)); return `<li><button class="go" data-i="${i}" aria-current="${same(p,place)}">${esc(p.name)}${f ? `<b>${T(f.current.temperature_2m)}</b>` : ''}</button></li>`; }).join('');
+  drawAreas(); drawPins();
 }
-$('places').onclick = e => { const {i,x} = e.target.dataset; if(i != null) load(saved[i]); if(x != null){ saved.splice(x,1); store.set('places',saved); drawPlaces(); } };
-$('save').onclick = () => { const i = saved.findIndex(p => same(p,place)); if(i < 0) saved.push(place); else saved.splice(i,1); store.set('places',saved); drawPlaces(); };
+function keepAreas(){ store.set('places',saved); drawPlaces(); loadAreas(); }
+$('places').onclick = e => { const b = e.target.closest('[data-i]'); if(b) load(saved[b.dataset.i]); };
+$('save').onclick = () => { const i = saved.findIndex(p => same(p,place)); if(i < 0) addArea(place); else { saved.splice(i,1); keepAreas(); } };
+function addArea(p){ if(saved.some(x => same(x,p))) return; if(saved.length >= 12) return message('You can keep up to 12 areas. Remove one first.'); saved.push(p); keepAreas(); }
+let areaI = 0, areaRun = 0;
+/* All areas come back in one request */
+async function loadAreas(force){
+  const me = ++areaRun, need = saved.filter(p => force || !areaData.has(ll(p)) || Date.now()-areaData.get(ll(p)).got > 14*6e4); if(!need.length) return;
+  try{
+    const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${need.map(p => p.lat.toFixed(4))}&longitude=${need.map(p => p.lon.toFixed(4))}&timezone=auto&forecast_days=8&current=${CV}&hourly=${HV}&daily=${DV}`);
+    [].concat(j).forEach((x,i) => areaData.set(ll(need[i]), {...shape(x), got:Date.now()})); $('areamsg').textContent = '';
+  }catch{ if(me === areaRun) $('areamsg').textContent = 'Some areas could not be loaded. They will be tried again in a few minutes.'; }
+  drawPlaces();
+}
+function drawAreas(){
+  const list = saved.map((p,i) => { const f = areaData.get(ll(p)), t = f && iso(Date.now()+f.utc_offset_seconds*1000), from = f ? Math.max(0,f.days.findIndex(d => d.date >= t)) : 0; return {p, i, f, d:f && f.days[from+areaI]}; });
+  const ref = list.find(x => x.f), days = ref ? ref.f.days.filter(d => d.date >= iso(Date.now()+ref.f.utc_offset_seconds*1000)).slice(0,7) : [];
+  $('aday').innerHTML = days.map((d,i) => `<button class="ctl" aria-pressed="${i === areaI}">${i ? fmt(L(d.date),{weekday:'long'}) : 'Today'}</button>`).join('');
+  [...$('aday').children].forEach((b,i) => b.onclick = () => { areaI = i; drawAreas(); $('aday').children[i].focus(); });
+  const ok = list.filter(x => x.d), lo = Math.min(...ok.map(x => x.d.lo)), hi = Math.max(...ok.map(x => x.d.hi)), sp = hi-lo || 1;
+  $('areas').innerHTML = !saved.length ? '<li class="soft" style="padding:14px 0">No areas yet. Add a town to compare it here.</li>' : list.map(({p,i,f,d}) => `<li>${d ? `<button class="day" data-i="${i}" aria-pressed="${same(p,place)}"><b>${esc(p.name)}</b><canvas aria-hidden="true"></canvas><span>${sky(areaI ? d.mainCode : f.current.weather_code)}${areaI ? '' : `, ${T(f.current.temperature_2m)} now`}</span><span class="range"><span>${T(d.lo)}</span><span class="track"><i style="left:${(d.lo-lo)/sp*100}%;right:${(hi-d.hi)/sp*100}%"></i></span><span>${T(d.hi)}</span></span><span class="d-rain">${d.rainSum >= .1 ? `${R(d.rainSum)}<span class="soft">, ${d.probMax ?? '–'}%</span>` : '<span class="soft">Dry</span>'}</span><span class="d-wind">${arrow(d.wdirMain)}${dir(d.wdirMain)} ${W(d.windMax)}</span></button>` : `<div class="day"><b>${esc(p.name)}</b></div>`}<button class="del" data-x="${i}" aria-label="Remove ${esc(p.name)} from your areas" title="Remove">×</button></li>`).join('');
+  $('areas').querySelectorAll('.day[data-i]').forEach(b => { const x = list[b.dataset.i]; paintSky(b.querySelector('canvas'), x.d, 2, {lat:x.p.lat, lon:x.p.lon, off:x.f.utc_offset_seconds});
+    b.onclick = async () => { const n = areaI, date = x.d.date; scrollTo({top:0,behavior:calm.matches?'auto':'smooth'}); await load(x.p); if(n && data && place === x.p) pick2(date,false); }; });
+  $('areas').querySelectorAll('.del').forEach(b => b.onclick = () => { saved.splice(b.dataset.x,1); keepAreas(); $('addarea').focus(); });
+}
+let adding = false;
+$('addarea').onclick = () => { adding = true; $('q').placeholder = 'Type a town to add to your areas'; $('q').focus({preventScroll:true}); scrollTo({top:0,behavior:calm.matches?'auto':'smooth'}); };
 $('share').onclick = async () => { const u = location.origin + location.pathname + hashFor(place); try{ await navigator.clipboard.writeText(location.protocol === 'file:' ? location.href.split('#')[0]+hashFor(place) : u); $('share').textContent = 'Link copied'; }catch{ history.replaceState(null,'',hashFor(place)); $('share').textContent = 'Copy from address bar'; } setTimeout(() => $('share').textContent = 'Copy link', 2200); };
 $('locate').onclick = () => {
   if(!navigator.geolocation) return message('This browser cannot share a location. Search for your town instead.');
@@ -864,7 +915,7 @@ $('locate').onclick = () => {
   const close = () => { box.hidden = true; q.setAttribute('aria-expanded','false'); q.removeAttribute('aria-activedescendant'); sel = -1; };
   const open = () => { box.hidden = false; q.setAttribute('aria-expanded','true'); };
   const mark = () => { [...box.children].forEach((l,i) => l.setAttribute('aria-selected', i === sel)); sel >= 0 ? q.setAttribute('aria-activedescendant','hit'+sel) : q.removeAttribute('aria-activedescendant'); };
-  const go = i => { const h = hits[i]; if(!h) return; q.value = ''; hits = []; close(); q.blur(); load(h); };
+  const go = i => { const h = hits[i]; if(!h) return; q.value = ''; hits = []; close(); const add = adding; q.blur(); if(add){ addArea(h); $('areasec').scrollIntoView({behavior:calm.matches?'auto':'smooth'}); } else load(h); };
   const find = async () => { const s = q.value.trim(), me = ++n; if(s.length < 2) return close();
     try{ const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(s)}&count=7&language=en`); if(me !== n) return;
       hits = (j.results||[]).map(r => ({name:r.name, area:[...new Set([r.admin1,r.country])].filter(x => x && x !== r.name).join(', '), lat:r.latitude, lon:r.longitude})); sel = hits.length ? 0 : -1;
@@ -873,21 +924,21 @@ $('locate').onclick = () => {
   q.oninput = () => { clearTimeout(tm); hits = []; tm = setTimeout(find,250); };
   q.onkeydown = e => { if(e.key === 'Escape') close(); if(['ArrowDown','ArrowUp'].includes(e.key) && hits.length){ e.preventDefault(); sel = (sel+(e.key === 'ArrowDown' ? 1 : -1)+hits.length)%hits.length; mark(); } if(e.key === 'Enter'){ e.preventDefault(); if(hits.length) go(Math.max(sel,0)); else { clearTimeout(tm); find(); } } };
   box.onpointerdown = e => { e.preventDefault(); go([...box.children].indexOf(e.target.closest('li'))); };
-  q.onblur = close;
+  q.onblur = () => { close(); adding = false; q.placeholder = 'Find a town, suburb or city'; };
 }
 $('tu').value = U.t; $('wu').value = U.w;
-$('tu').onchange = e => { U.t = e.target.value; store.set('tu',U.t); drawAll(); drawScale(); };
-$('wu').onchange = e => { U.w = e.target.value; store.set('wu',U.w); drawAll(); drawScale(); };
+$('tu').onchange = e => { U.t = e.target.value; store.set('tu',U.t); drawAll(); drawPlaces(); drawScale(); };
+$('wu').onchange = e => { U.w = e.target.value; store.set('wu',U.w); drawAll(); drawPlaces(); drawScale(); };
 const darkQ = matchMedia('(prefers-color-scheme: dark)');
-function theme(){ const v = $('theme').value, dk = v === 'dark' || (v === 'auto' && darkQ.matches); document.documentElement.dataset.theme = dk ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dk ? '#101C27' : '#EDF2F4'; mapBase(); if(map) drawField(); }
+function theme(first){ const v = $('theme').value, dk = v === 'dark' || (v === 'auto' && darkQ.matches); document.documentElement.dataset.theme = dk ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dk ? '#101C27' : '#EDF2F4'; if(map) drawField(); }
 $('theme').value = store.get('theme','auto'); $('theme').onchange = () => { store.set('theme',$('theme').value); theme(); }; darkQ.addEventListener('change',theme); theme();
 
 /* ---------- Keep it current ---------- */
-let lastW = innerWidth, rz; addEventListener('resize', () => { if(innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if(data){ drawDays(); drawDay(); drawSea(); drawSure(); drawNorm(); } },150); });
-setInterval(() => { if(!data || document.hidden) return; if(Date.now()-data.got > 15*6e4) return load(place,true); if(following){ if(day !== today()) return load(place); hour = (nowLocal()-L(day))/HOUR; scrub(); } }, 60000);
+let lastW = innerWidth, rz; addEventListener('resize', () => { if(innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { drawAreas(); if(data){ drawDays(); drawDay(); drawSea(); drawSure(); drawNorm(); } },150); });
+setInterval(() => { if(document.hidden) return; loadAreas(); if(!data) return; if(Date.now()-data.got > 15*6e4) return load(place,true); if(following){ if(day !== today()) return load(place); hour = (nowLocal()-L(day))/HOUR; scrub(); } }, 60000);
 document.addEventListener('visibilitychange', () => { if(document.hidden) return stopParts(); if(data && Date.now()-data.got > 15*6e4) load(place,true); if(map && mapSeen && layer === 'wind') drawField(); });
 addEventListener('hashchange', () => { const p = fromHash(); if(p && !same(p,place)) load(p); });
-load(fromHash() || store.get('last') || HOME);
+load(fromHash() || store.get('last') || HOME); loadAreas();
 </script>
 </body>
 </html>
