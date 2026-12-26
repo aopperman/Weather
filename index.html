@@ -110,6 +110,16 @@ section.block{padding-top:56px}
 .areas .del:hover{color:var(--ink)}
 .basemap{filter:grayscale(.75) contrast(.95)}
 [data-theme="dark"] .basemap{filter:grayscale(1) invert(1) contrast(.85) brightness(.9)}
+/* ---------- Beach cams ---------- */
+.camview{position:relative;aspect-ratio:16/9;max-width:940px;background:#0A1824;color:#fff;overflow:hidden}
+.camview iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.camview a{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;text-decoration:none}
+.camview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.camview span{position:relative;background:rgb(10 24 36/.86);border:1px solid rgb(255 255 255/.35);border-radius:8px;padding:11px 18px;font-weight:600;text-align:center;max-width:90%}
+.camview a:hover span{background:#0A1824}
+.caminfo{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;max-width:940px;margin-top:12px}
+.caminfo p{flex:1 1 300px;text-wrap:pretty}
+.caminfo a{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 /* ---------- Surf and kite ---------- */
 .sports{display:grid;grid-template-columns:1fr 1fr;gap:20px 48px;margin-top:18px}
 .sports h3 b{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:5px;font-weight:600;font-size:.95rem;background:var(--grid)}
@@ -246,6 +256,14 @@ footer a{color:inherit}
       <p class="soft" id="bnote"></p>
     </section>
 
+    <section class="block" id="camsec">
+      <h2>Beach cams</h2>
+      <p class="lead">See the beach before you go. Pick one to look.</p>
+      <div class="acts" id="camlist" role="group" aria-label="Beach cams"></div>
+      <div class="camview" id="camview"></div>
+      <div class="caminfo"><p id="camsay"></p><a class="ctl" id="camlink" target="_blank" rel="noopener"></a></div>
+    </section>
+
     <section class="block">
       <h2>Next 14 days</h2>
       <p class="lead">Each strip is that day's sky from midnight to midnight. Pick a day to open its hours above.</p>
@@ -291,7 +309,7 @@ footer a{color:inherit}
 
     <footer>
       <p id="stamp"></p>
-      <p>Forecast, sea, air and past weather from <a href="https://open-meteo.com/">Open-Meteo</a>. Weather radar by <a href="https://www.rainviewer.com/">RainViewer</a>. Heads-ups here are worked out from the forecast. They are not official warnings, so check your national weather service in severe weather.</p>
+      <p>Forecast, sea, air and past weather from <a href="https://open-meteo.com/">Open-Meteo</a>. Weather radar by <a href="https://www.rainviewer.com/">RainViewer</a>. Beach cams belong to their owners. Heads-ups here are worked out from the forecast. They are not official warnings, so check your national weather service in severe weather.</p>
     </footer>
   </div>
 </main>
@@ -768,6 +786,42 @@ function drawBeach(){
   $('bnote').textContent = 'Surf here is usually best on a rising tide, near high. These are computer forecasts for the bay, not readings from the beach, and waves can be smaller at the shore. Look at the water, the flags and the lifeguards before you go in.';
 }
 
+/* =====================================================================
+   BEACH CAMS
+   yt       a YouTube stream that may play on other sites
+   preview  a YouTube stream whose owner only allows it on YouTube: shows the latest still
+   windy    a Windy.com camera: a new photo every few minutes
+   (none)   opens on the owner's own page
+   A stream can get a new address. When one stops, change its id here.
+   ===================================================================== */
+const CAMS = [
+  { name:'Strand', preview:'EzpWc3SYyOo', link:'https://www.youtube.com/watch?v=EzpWc3SYyOo', open:'Watch live on YouTube', say:'Live video that moves between Pipe, Dakkies and the bay. The picture here is a recent still. The owner only allows the video on YouTube.' },
+  { name:"Gordon's Bay", windy:'1307610852', link:'https://www.windy.com/webcams/1307610852', open:'Open on Windy', say:'A new photo every few minutes from Beach Road at Milkwood Beach. The sea is behind the trees. Press play for the last 24 hours.' },
+  { name:'Muizenberg', yt:'UW_FLGAy6sY', link:'https://www.youtube.com/@Reef-SA/live', open:'Open on YouTube', say:"Live video of the surf, from Reef South Africa." },
+  { name:'Bloubergstrand', yt:'vOLCjL4kv-w', link:'https://www.youtube.com/@TableMountainLiveStream/live', open:'Open on YouTube', say:'Live video of the beach and Table Bay, from Table Mountain Live Stream.' },
+  { name:'Camps Bay', link:'https://thebayhotel.com/webcam/', open:'Open the live cam', say:"Live video over the beach, on The Bay Hotel's own page." },
+  { name:'Hermanus', link:'https://harbourhousehotel.co.za/webcam/', open:'Open the live cam', say:"Live video over Walker Bay, on the Harbour House Hotel's own page." }
+];
+let cam = 0;
+const camLink = c => `<a href="${c.link}" target="_blank" rel="noopener"><span>${c.preview ? 'Loading the latest picture' : c.open}</span></a>`;
+function drawCam(){
+  const c = CAMS[cam], v = $('camview');
+  $('camlist').innerHTML = CAMS.map((x,i) => `<button class="ctl" aria-pressed="${i === cam}">${esc(x.name)}</button>`).join('');
+  [...$('camlist').children].forEach((b,i) => b.onclick = () => { cam = i; drawCam(); $('camlist').children[i].focus(); });
+  $('camsay').textContent = c.say; $('camlink').href = c.link; $('camlink').textContent = c.open; $('camlink').hidden = !(c.yt || c.windy || c.preview);
+  if(c.yt) v.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${c.yt}?autoplay=1&mute=1&playsinline=1&rel=0" title="${esc(c.name)} live cam" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  else if(c.windy) v.innerHTML = `<iframe src="https://webcams.windy.com/webcams/public/embed/player/${c.windy}/day" title="${esc(c.name)} cam" allow="fullscreen"></iframe>`;
+  else { v.innerHTML = camLink(c); if(c.preview) camStill(c); }
+}
+/* YouTube replaces this still every few minutes. If it is missing, the link stays. */
+function camStill(c){
+  const tag = Math.floor(Date.now()/3e5), im = new Image(); im.alt = `Recent view of ${c.name}`;
+  im.onload = () => { if(CAMS[cam] !== c || im.naturalWidth < 200) return; const a = $('camview').querySelector('a'); a?.querySelector('img')?.remove(); a?.querySelector('span')?.remove(); a?.setAttribute('aria-label',`${c.open}: ${c.name}`); a?.prepend(im); };
+  im.onerror = () => { if(!im.dataset.small){ im.dataset.small = 1; im.src = `https://i.ytimg.com/vi/${c.preview}/hqdefault_live.jpg?t=${tag}`; } else if(CAMS[cam] === c){ const t = $('camview').querySelector('span'); if(t) t.textContent = 'No picture right now. Try YouTube.'; } };
+  im.src = `https://i.ytimg.com/vi/${c.preview}/maxresdefault_live.jpg?t=${tag}`;
+}
+setInterval(() => { const c = CAMS[cam]; if(!document.hidden && c.preview) camStill(c); }, 3e5);
+
 /* ---------- Sun, moon, sea, air ---------- */
 function drawSun(){
   const d = data.days.find(d => d.date === today()) || data.days[0], off = data.utc_offset_seconds*1000, t0 = L(d.date), el = m => sunElev(t0-off+m*6e4,place.lat,place.lon);
@@ -1023,7 +1077,7 @@ let lastW = innerWidth, rz; addEventListener('resize', () => { if(innerWidth ===
 setInterval(() => { if(document.hidden) return; loadAreas(); loadBeach(); if(beach) drawBeachIfIdle(); if(!data) return; if(Date.now()-data.got > 15*6e4) return load(place,true); if(following){ if(day !== today()) return load(place); hour = (nowLocal()-L(day))/HOUR; scrub(); } }, 60000);
 document.addEventListener('visibilitychange', () => { if(document.hidden) return stopParts(); if(data && Date.now()-data.got > 15*6e4) load(place,true); if(map && mapSeen && layer === 'wind') drawField(); });
 addEventListener('hashchange', () => { const p = fromHash(); if(p && !same(p,place)) load(p); });
-load(fromHash() || store.get('last') || HOME); loadAreas(); drawBeach(); loadBeach();
+load(fromHash() || store.get('last') || HOME); loadAreas(); drawBeach(); loadBeach(); drawCam();
 </script>
 </body>
 </html>
